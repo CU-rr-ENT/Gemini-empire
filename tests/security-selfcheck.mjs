@@ -22,6 +22,9 @@ const { recommendRoute } = await import(
 const { TaskRunner } = await import(
   `file:///${path.join(REPO_ROOT, 'src', 'server', 'runner.mjs').replace(/\\/g, '/')}`
 );
+const { buildContextWithFiles, validateApiBaseUrl } = await import(
+  `file:///${path.join(REPO_ROOT, 'src', 'server', 'adapters', 'deepseek-api.mjs').replace(/\\/g, '/')}`
+);
 
 const results = [];
 
@@ -116,6 +119,32 @@ await runCase('SEC-06', '零依赖发布产物存在性校验（mcp-server.mjs &
   assert.ok(fs.existsSync(srv) && fs.statSync(srv).size > 10000, '缺少构建后的 server/mcp-server.mjs');
   assert.ok(fs.existsSync(ui) && fs.statSync(ui).size > 50000, '缺少构建后的 ui/dist/dashboard.html');
   return `零依赖产物就绪 (server ${(fs.statSync(srv).size / 1024).toFixed(0)}KB, ui ${(fs.statSync(ui).size / 1024).toFixed(0)}KB)`;
+});
+
+await runCase('SEC-07', '防目录穿越、强制 HTTPS 传输与本家 Gemini 档位合法校验', async () => {
+  // 1) 目录穿越防护
+  const ctxText = buildContextWithFiles('test', REPO_ROOT, ['../../Windows/win.ini', 'plugin.json']);
+  assert.match(ctxText, /安全拦截：拒绝越界读取工作区外文件/);
+  assert.match(ctxText, /"name": "gemini-empire"/);
+
+  // 2) 非 localhost 禁止 http 明文发 Key
+  let httpBlocked = false;
+  try {
+    validateApiBaseUrl('http://api.deepseek.com');
+  } catch (err) {
+    httpBlocked = /安全策略拦截/.test(err.message);
+  }
+  assert.equal(httpBlocked, true);
+  assert.equal(validateApiBaseUrl('http://127.0.0.1:8080/'), 'http://127.0.0.1:8080');
+  assert.equal(validateApiBaseUrl('https://api.deepseek.com/'), 'https://api.deepseek.com');
+
+  // 3) 本家 Gemini 档位配置校验
+  const store = new Store(path.join(SANDBOX_DATA, 's7'));
+  const cfg1 = store.updateConfig({ geminiSubagentTier: 'pro' });
+  assert.equal(cfg1.geminiSubagentTier, 'pro');
+  const cfg2 = store.updateConfig({ geminiSubagentTier: 'unknown_tier' });
+  assert.equal(cfg2.geminiSubagentTier, 'pro');
+  return '越界文件已拦截、非本地 http 已封禁、Gemini 档位校验通过';
 });
 
 fs.rmSync(SANDBOX_DATA, { recursive: true, force: true });

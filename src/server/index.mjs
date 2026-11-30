@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { Store } from './store.mjs';
+import { Store, GEMINI_SUBAGENT_TIERS } from './store.mjs';
 import { recommendRoute } from './router.mjs';
 import { TaskRunner } from './runner.mjs';
 import { resolveDeepSeekApiConfig } from './adapters/deepseek-api.mjs';
@@ -37,6 +37,7 @@ function buildDashboardState(limit = 60) {
   const latestTaskSig = tasks[0] ? `${tasks[0].id}:${tasks[0].status}:${tasks[0].updatedAt}` : 'empty';
   const revision = [
     config.routingMode,
+    config.geminiSubagentTier,
     config.deepseekEngine,
     config.allowControlledEdit ? 1 : 0,
     config.maxConcurrency,
@@ -58,6 +59,7 @@ function buildDashboardState(limit = 60) {
     generatedAt: new Date().toISOString(),
     revision,
     config,
+    geminiTiers: Object.values(GEMINI_SUBAGENT_TIERS),
     stats,
     activeTaskIds,
     health: cachedHealth,
@@ -121,7 +123,7 @@ function formatTaskResultText(res, title) {
 
 const server = new McpServer({
   name: 'gemini-empire',
-  version: '1.0.1',
+  version: '1.0.2',
 });
 
 // 1. 注册可视化控制台 UI 资源
@@ -239,6 +241,7 @@ server.registerTool(
       '修改猫猫帝国路由模式（auto / gemini_first / eco_deepseek）、外部引擎通道、并发上限、超时、默认权限或受控编辑安全锁。',
     inputSchema: {
       routingMode: z.enum(['auto', 'gemini_first', 'eco_deepseek']).optional(),
+      geminiSubagentTier: z.enum(['hydrogen', 'flash_lite', 'pro', 'monarch_inherit']).optional(),
       defaultPermissionMode: z.enum(['read_only', 'controlled_edit']).optional(),
       allowControlledEdit: z.boolean().optional(),
       maxConcurrency: z.number().int().min(1).max(8).optional(),
@@ -429,10 +432,10 @@ server.registerTool(
     }
 
     const modelDisplayMap = {
-      flash: 'gemini-4-hydrogen (flash)',
-      flash_lite: 'gemini-3.5-flash-lite',
-      inherit: 'monarch-inherit',
-      pro: 'gemini-pro',
+      flash: 'Gemini 4 Hydrogen',
+      flash_lite: 'Gemini 3.5 Flash-Lite',
+      inherit: '同主模型等阶 (Neon)',
+      pro: 'Gemini Pro 高阶档',
     };
     const record = store.createTaskRecord({
       engine: 'gemini_native',

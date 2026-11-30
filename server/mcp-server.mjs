@@ -21571,9 +21571,37 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 var DEFAULT_DATA_DIR = process.env.GEMINI_EMPIRE_PLUGIN_DATA || path.join(os.homedir(), ".gemini", "config", "plugin-data", "gemini-empire");
+var GEMINI_SUBAGENT_TIERS = {
+  hydrogen: {
+    id: "hydrogen",
+    label: "Gemini 4 Hydrogen",
+    invokeModel: "flash",
+    desc: "\u6700\u65B0\u5747\u8861\u8F7B\u91CF\u4E3B\u529B\uFF08\u63A8\u8350\u9ED8\u8BA4\uFF09"
+  },
+  flash_lite: {
+    id: "flash_lite",
+    label: "Gemini 3.5 Flash-Lite",
+    invokeModel: "flash_lite",
+    desc: "\u6781\u901F\u8D85\u7701\u8F7B\u91CF\u67E5\u627E"
+  },
+  pro: {
+    id: "pro",
+    label: "Gemini Pro \u9AD8\u9636\u6863",
+    invokeModel: "pro",
+    desc: "\u590D\u6742\u6DF1\u5EA6\u53EA\u8BFB\u5206\u6790"
+  },
+  monarch_inherit: {
+    id: "monarch_inherit",
+    label: "\u540C\u4E3B\u6A21\u578B\u7B49\u9636\uFF08\u5982 Gemini 4 Neon\uFF09",
+    invokeModel: "inherit",
+    desc: "\u4E0E\u5F53\u524D\u4E3B\u6A21\u578B\u540C\u7EA7\uFF0C\u8D28\u91CF\u6700\u9AD8"
+  }
+};
 var DEFAULT_CONFIG = {
   routingMode: "auto",
   // 'auto' | 'gemini_first' | 'eco_deepseek'
+  geminiSubagentTier: "hydrogen",
+  // 'hydrogen' | 'flash_lite' | 'pro' | 'monarch_inherit'
   defaultPermissionMode: "read_only",
   // 'read_only' | 'controlled_edit'
   allowControlledEdit: false,
@@ -21638,6 +21666,9 @@ function normalizeConfig(raw, base = DEFAULT_CONFIG) {
   };
   if (!["auto", "gemini_first", "eco_deepseek"].includes(merged.routingMode)) {
     merged.routingMode = base.routingMode || "auto";
+  }
+  if (!Object.prototype.hasOwnProperty.call(GEMINI_SUBAGENT_TIERS, merged.geminiSubagentTier)) {
+    merged.geminiSubagentTier = base.geminiSubagentTier || "hydrogen";
   }
   if (!["read_only", "controlled_edit"].includes(merged.defaultPermissionMode)) {
     merged.defaultPermissionMode = "read_only";
@@ -21846,6 +21877,11 @@ var Store = class {
 };
 
 // src/server/router.mjs
+function resolveGeminiTier(config2, taskKind) {
+  const tierId = config2?.geminiSubagentTier || "hydrogen";
+  const tier = GEMINI_SUBAGENT_TIERS[tierId] || GEMINI_SUBAGENT_TIERS.hydrogen;
+  return tier;
+}
 function recommendRoute({
   config: config2,
   taskKind = "read_analyze",
@@ -21857,13 +21893,14 @@ function recommendRoute({
   if (taskKind === "code_review_or_edit") {
     return {
       target: "monarch_or_peer",
-      workerLabel: "\u57FA\u7C73\u5976\u541B\u4E3B / \u540C\u7EA7\u9AD8\u914D\u6A21\u578B (inherit)",
+      workerLabel: "\u57FA\u7C73\u5976\u541B\u4E3B / \u540C\u7EA7\u9AD8\u914D\u6A21\u578B (\u5982 Gemini 4 Neon)",
       recommendedTool: 'main_agent_or_invoke_subagent(Model="inherit")',
       permissionMode: "full",
       reason: "\u6700\u7EC8\u4EE3\u7801\u4FEE\u6539\u4E0E\u5BA1\u9605\u7531\u541B\u4E3B\u672C\u4EBA\u6216\u540C\u7B49\u7EA7\u6A21\u578B\u628A\u5173\uFF0C\u786E\u4FDD\u4EE3\u7801\u8D28\u91CF\u4E0E\u4E0A\u4E0B\u6587\u4E00\u81F4\u6027\u3002"
     };
   }
   const mode = config2.routingMode || "auto";
+  const geminiTier = resolveGeminiTier(config2, taskKind);
   if (mode === "eco_deepseek") {
     return {
       target: "fat_fish",
@@ -21883,14 +21920,13 @@ function recommendRoute({
         reason: "\u672C\u5BB6\u989D\u5EA6\u5403\u7D27/\u4E0D\u53EF\u7528\uFF0C\u81EA\u52A8\u5207\u6362\u5927\u80A5\u9C7C\u6267\u884C\u53EA\u8BFB\u5206\u6790\u515C\u5E95\u3002"
       };
     }
-    const model2 = taskKind === "quick_lookup" ? "flash_lite" : "flash";
-    const modelHuman2 = model2 === "flash" ? "Gemini 4 Hydrogen" : "Gemini 3.5 Flash-Lite";
     return {
       target: "little_gemini",
-      workerLabel: `\u5C0F\u57FA\u7C73\u5976 (${modelHuman2})`,
-      recommendedTool: `invoke_subagent(TypeName="research", Model="${model2}")`,
+      workerLabel: `\u5C0F\u57FA\u7C73\u5976 (${geminiTier.label})`,
+      geminiTier: geminiTier.id,
+      recommendedTool: `invoke_subagent(TypeName="research", Model="${geminiTier.invokeModel}")`,
       permissionMode: "read_only",
-      reason: "\u5F53\u524D\u5904\u4E8E\u3010\u4F18\u5148\u672C\u5BB6 (gemini_first)\u3011\u6A21\u5F0F\uFF0C\u4F18\u5148\u6D3E\u53D1\u672C\u5BB6\u5C0F\u57FA\u7C73\u5976\u6267\u884C\u3002"
+      reason: `\u5F53\u524D\u5904\u4E8E\u3010\u4F18\u5148\u672C\u5BB6 (gemini_first)\u3011\u6A21\u5F0F\uFF0C\u6309\u60A8\u7684\u914D\u7F6E\u4F18\u5148\u6D3E\u53D1 ${geminiTier.label} \u6267\u884C\u3002`
     };
   }
   if (quotaPressure === "high" || quotaPressure === "exhausted") {
@@ -21911,14 +21947,13 @@ function recommendRoute({
       reason: `\u5927\u6279\u91CF\u5E76\u884C\u6247\u51FA\u4EFB\u52A1\uFF08${batchSize} \u9879\uFF09\u9002\u5408\u4EA4\u7ED9\u5927\u80A5\u9C7C\u5E76\u53D1\u8C03\u7814\u5E76\u6C47\u603B\u5EFA\u8BAE\uFF0C\u4FDD\u62A4\u672C\u5BB6\u989D\u5EA6\u3002`
     };
   }
-  const model = taskKind === "quick_lookup" ? "flash_lite" : "flash";
-  const modelHuman = model === "flash" ? "Gemini 4 Hydrogen" : "Gemini 3.5 Flash-Lite";
   return {
     target: "little_gemini",
-    workerLabel: `\u5C0F\u57FA\u7C73\u5976 (${modelHuman})`,
-    recommendedTool: `invoke_subagent(TypeName="research", Model="${model}")`,
+    workerLabel: `\u5C0F\u57FA\u7C73\u5976 (${geminiTier.label})`,
+    geminiTier: geminiTier.id,
+    recommendedTool: `invoke_subagent(TypeName="research", Model="${geminiTier.invokeModel}")`,
     permissionMode: "read_only",
-    reason: "\u65E5\u5E38\u8F7B\u91CF\u4E0E\u5E38\u89C4\u53EA\u8BFB\u8C03\u7814\u4F18\u5148\u7531\u672C\u5BB6\u5C0F\u57FA\u7C73\u5976\uFF08Gemini 4 Hydrogen\uFF09\u5904\u7406\uFF0C\u539F\u751F\u5DE5\u5177\u8054\u52A8\u6700\u4F73\u3001\u8D28\u91CF\u66F4\u9AD8\u3002"
+    reason: `\u65E5\u5E38\u8F7B\u91CF\u4E0E\u5E38\u89C4\u53EA\u8BFB\u8C03\u7814\u6309\u914D\u7F6E\u4F18\u5148\u7531\u672C\u5BB6\u5C0F\u57FA\u7C73\u5976\uFF08${geminiTier.label}\uFF09\u5904\u7406\uFF0C\u539F\u751F\u5DE5\u5177\u8054\u52A8\u6700\u4F73\u3002`
   };
 }
 
@@ -22256,18 +22291,52 @@ function resolveDeepSeekApiConfig(store2) {
     maskedKey: maskSecretKey(apiKey)
   };
 }
+function validateApiBaseUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`\u975E\u6CD5\u7684 API Base URL: ${rawUrl}`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  const isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocal)) {
+    throw new Error(
+      `\u5B89\u5168\u7B56\u7565\u62E6\u622A\uFF1A\u8FDC\u7A0B API Base URL \u5FC5\u987B\u4F7F\u7528 https://\uFF08\u4EC5\u5141\u8BB8 localhost/127.0.0.1 \u4F7F\u7528 http://\uFF09\uFF0C\u4EE5\u9632\u6B62\u660E\u6587\u4F20\u8F93\u60A8\u7684 API Key\u3002\u5F53\u524D\u503C: ${rawUrl}`
+    );
+  }
+  return parsed.toString().replace(/\/+$/, "");
+}
 function buildContextWithFiles(prompt, cwd, files = []) {
   if (!Array.isArray(files) || files.length === 0) return prompt;
   const blocks = [prompt, "", "--- \u9644\u5E26\u53EA\u8BFB\u53C2\u8003\u6587\u4EF6 ---"];
-  const baseDir = cwd && fs3.existsSync(cwd) ? cwd : process.cwd();
+  const baseDir = path3.resolve(cwd && fs3.existsSync(cwd) ? cwd : process.cwd());
   let totalChars = 0;
   const MAX_TOTAL_CHARS = 8e4;
+  const MAX_SINGLE_FILE_BYTES = 2 * 1024 * 1024;
   for (const rel of files.slice(0, 10)) {
-    const abs = path3.isAbsolute(rel) ? rel : path3.resolve(baseDir, rel);
+    const abs = path3.resolve(baseDir, String(rel || ""));
+    const relativeToBase = path3.relative(baseDir, abs);
+    if (relativeToBase.startsWith("..") || path3.isAbsolute(relativeToBase)) {
+      blocks.push(`
+[\u5B89\u5168\u62E6\u622A\uFF1A\u62D2\u7EDD\u8D8A\u754C\u8BFB\u53D6\u5DE5\u4F5C\u533A\u5916\u6587\u4EF6 ${rel}]`);
+      continue;
+    }
     try {
-      if (!fs3.existsSync(abs) || !fs3.statSync(abs).isFile()) {
+      if (!fs3.existsSync(abs)) {
         blocks.push(`
 [\u6587\u4EF6\u4E0D\u5B58\u5728: ${rel}]`);
+        continue;
+      }
+      const stat = fs3.statSync(abs);
+      if (!stat.isFile()) {
+        blocks.push(`
+[\u8DF3\u8FC7\u975E\u6587\u4EF6\u76EE\u6807: ${rel}]`);
+        continue;
+      }
+      if (stat.size > MAX_SINGLE_FILE_BYTES) {
+        blocks.push(`
+[\u8DF3\u8FC7\u8D85\u5927\u6587\u4EF6 ${rel}\uFF08${(stat.size / 1024 / 1024).toFixed(1)} MB > 2 MB \u9650\u5236\uFF09]`);
         continue;
       }
       const content = fs3.readFileSync(abs, "utf8");
@@ -22277,7 +22346,7 @@ function buildContextWithFiles(prompt, cwd, files = []) {
 ...\uFF08\u5DF2\u622A\u65AD\uFF09` : content;
       totalChars += snippet.length;
       blocks.push(`
-### \u6587\u4EF6: ${rel}
+### \u6587\u4EF6: ${relativeToBase || rel}
 \`\`\`
 ${snippet}
 \`\`\``);
@@ -22328,6 +22397,7 @@ var DeepSeekDirectApiAdapter = {
         "\u5C1A\u672A\u914D\u7F6E\u60A8\u81EA\u5DF1\u7684 DeepSeek API Key\u3002\u672C\u63D2\u4EF6\u7EDF\u4E00\u91C7\u7528 BYOK \u81EA\u586B\u6A21\u5F0F\u4E14\u4E0D\u4F1A\u8BFB\u53D6\u5176\u4ED6\u5DE5\u5177\u914D\u7F6E\uFF0C\u8BF7\u70B9\u51FB\u63A7\u5236\u9762\u677F\u9876\u90E8\u300C\u{1F511} \u914D\u7F6E API\u300D\u586B\u5199\u60A8\u672C\u4EBA\u7684 DeepSeek API Key\u3002"
       );
     }
+    const safeBaseUrl = validateApiBaseUrl(cfg.baseUrl);
     const rawModel = modelOverride && modelOverride.trim() || cfg.defaultModel;
     const model = rawModel.replace(/\[1m\]$/i, "") || "deepseek-chat";
     const fullPrompt = buildContextWithFiles(prompt, cwd, files);
@@ -22342,7 +22412,7 @@ var DeepSeekDirectApiAdapter = {
     try {
       let resp;
       if (cfg.isAnthropicProtocol) {
-        resp = await fetch(`${cfg.baseUrl}/v1/messages`, {
+        resp = await fetch(`${safeBaseUrl}/v1/messages`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -22359,7 +22429,7 @@ var DeepSeekDirectApiAdapter = {
           signal: controller.signal
         });
       } else {
-        const endpoint = /\/v1$/i.test(cfg.baseUrl) ? `${cfg.baseUrl}/chat/completions` : `${cfg.baseUrl}/v1/chat/completions`;
+        const endpoint = /\/v1$/i.test(safeBaseUrl) ? `${safeBaseUrl}/chat/completions` : `${safeBaseUrl}/v1/chat/completions`;
         resp = await fetch(endpoint, {
           method: "POST",
           headers: {
@@ -22377,11 +22447,17 @@ var DeepSeekDirectApiAdapter = {
           signal: controller.signal
         });
       }
-      const data = await resp.json().catch(() => ({}));
+      const rawText = await resp.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       const durationMs = Date.now() - startedAt;
       if (!resp.ok) {
-        const msg = data?.error?.message || data?.message || `HTTP ${resp.status}`;
-        throw new Error(`DeepSeek Direct API \u9519\u8BEF: ${msg}`);
+        const msg = data?.error?.message || data?.message || rawText.trim().slice(0, 300) || `HTTP ${resp.status}`;
+        throw new Error(`DeepSeek Direct API \u9519\u8BEF (${resp.status}): ${msg}`);
       }
       if (cfg.isAnthropicProtocol) {
         const textParts = Array.isArray(data.content) ? data.content.filter((b) => b.type === "text").map((b) => b.text) : [];
@@ -22818,6 +22894,7 @@ function buildDashboardState(limit = 60) {
   const latestTaskSig = tasks[0] ? `${tasks[0].id}:${tasks[0].status}:${tasks[0].updatedAt}` : "empty";
   const revision = [
     config2.routingMode,
+    config2.geminiSubagentTier,
     config2.deepseekEngine,
     config2.allowControlledEdit ? 1 : 0,
     config2.maxConcurrency,
@@ -22838,6 +22915,7 @@ function buildDashboardState(limit = 60) {
     generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     revision,
     config: config2,
+    geminiTiers: Object.values(GEMINI_SUBAGENT_TIERS),
     stats,
     activeTaskIds,
     health: cachedHealth,
@@ -22890,7 +22968,7 @@ function formatTaskResultText(res, title) {
 }
 var server = new McpServer({
   name: "gemini-empire",
-  version: "1.0.1"
+  version: "1.0.2"
 });
 server.registerResource(
   "gemini-empire-dashboard",
@@ -22988,6 +23066,7 @@ server.registerTool(
     description: "\u4FEE\u6539\u732B\u732B\u5E1D\u56FD\u8DEF\u7531\u6A21\u5F0F\uFF08auto / gemini_first / eco_deepseek\uFF09\u3001\u5916\u90E8\u5F15\u64CE\u901A\u9053\u3001\u5E76\u53D1\u4E0A\u9650\u3001\u8D85\u65F6\u3001\u9ED8\u8BA4\u6743\u9650\u6216\u53D7\u63A7\u7F16\u8F91\u5B89\u5168\u9501\u3002",
     inputSchema: {
       routingMode: external_exports.enum(["auto", "gemini_first", "eco_deepseek"]).optional(),
+      geminiSubagentTier: external_exports.enum(["hydrogen", "flash_lite", "pro", "monarch_inherit"]).optional(),
       defaultPermissionMode: external_exports.enum(["read_only", "controlled_edit"]).optional(),
       allowControlledEdit: external_exports.boolean().optional(),
       maxConcurrency: external_exports.number().int().min(1).max(8).optional(),
@@ -23146,10 +23225,10 @@ server.registerTool(
       }
     }
     const modelDisplayMap = {
-      flash: "gemini-4-hydrogen (flash)",
-      flash_lite: "gemini-3.5-flash-lite",
-      inherit: "monarch-inherit",
-      pro: "gemini-pro"
+      flash: "Gemini 4 Hydrogen",
+      flash_lite: "Gemini 3.5 Flash-Lite",
+      inherit: "\u540C\u4E3B\u6A21\u578B\u7B49\u9636 (Neon)",
+      pro: "Gemini Pro \u9AD8\u9636\u6863"
     };
     const record2 = store.createTaskRecord({
       engine: "gemini_native",

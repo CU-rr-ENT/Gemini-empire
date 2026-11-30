@@ -14,12 +14,14 @@ let currentFilter = 'all';
 let expandedTaskIds = new Set();
 let openDrawers = { byok: false, settings: false };
 let pollTimer = null;
+let currentPollIntervalMs = 0;
 let toastTimer = null;
 let isBusy = false;
 let isPollingInFlight = false;
 let autoRefreshEnabled = true;
 let lastRenderedRevision = '';
 let pendingStateDuringInput = null;
+let isFormDirty = false;
 
 let activeExpressionBoost = {
   monarch: false,
@@ -197,6 +199,16 @@ function render() {
 
   const cfg = state.config || {};
   const creds = state.apiCredentials || {};
+  const geminiTiers = Array.isArray(state.geminiTiers) && state.geminiTiers.length > 0
+    ? state.geminiTiers
+    : [
+        { id: 'hydrogen', label: 'Gemini 4 Hydrogen', desc: '最新均衡轻量主力（推荐默认）' },
+        { id: 'flash_lite', label: 'Gemini 3.5 Flash-Lite', desc: '极速超省轻量查找' },
+        { id: 'pro', label: 'Gemini Pro 高阶档', desc: '复杂深度只读分析' },
+        { id: 'monarch_inherit', label: '同主模型等阶（如 Gemini 4 Neon）', desc: '与当前主模型同级，质量最高' },
+      ];
+  const currentGeminiTier =
+    geminiTiers.find((x) => x.id === cfg.geminiSubagentTier) || geminiTiers[0];
   const stats = state.stats || {
     total: 0,
     running: 0,
@@ -289,7 +301,7 @@ function render() {
               <span>🐾 小基米奶</span>
               <span class="badge badge-gemini">${geminiCount} 次</span>
             </div>
-            <div class="minion-desc">本家 Gemini (Hydrogen / flash_lite) · 原生首选</div>
+            <div class="minion-desc">本家 ${escapeHtml(currentGeminiTier.label)} · 原生首选</div>
             <div class="minion-stat">
               <span class="status-dot online"></span>
               <span>原生引擎随时待命</span>
@@ -481,12 +493,23 @@ function render() {
     <div class="card">
       <details class="settings-box" id="drawer-settings" ${openDrawers.settings ? 'open' : ''}>
         <summary>
-          <span>⚙️ 帝国律法与高级配置（引擎 · 权限锁 · 并发 · 额度预留）</span>
+          <span>⚙️ 帝国律法与高级配置（本家模型 · 大肥鱼引擎 · 权限锁 · 并发）</span>
           <span style="font-size:11px;color:var(--text-tertiary);">点击展开</span>
         </summary>
         <div class="settings-grid">
+          <div class="field" style="grid-column:1 / -1;">
+            <label>🐾 本家小基米奶默认模型（Gemini 子智能体档位）</label>
+            <select id="cfg-gemini-tier">
+              ${geminiTiers
+                .map(
+                  (t) =>
+                    `<option value="${escapeHtml(t.id)}" ${cfg.geminiSubagentTier === t.id ? 'selected' : ''}>${escapeHtml(t.label)} — ${escapeHtml(t.desc)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
           <div class="field">
-            <label>大肥鱼接入引擎通道</label>
+            <label>🐋 大肥鱼接入引擎通道</label>
             <select id="cfg-engine">
               <option value="deepseek-api" ${cfg.deepseekEngine === 'deepseek-api' ? 'selected' : ''}>deepseek-api（直连极速 · 推荐 BYOK）</option>
               <option value="claude-cli" ${cfg.deepseekEngine === 'claude-cli' ? 'selected' : ''}>claude-cli（多轮只读代理）</option>
@@ -575,10 +598,16 @@ function bindEvents() {
     openDrawers.settings = Boolean(e.target.open);
   });
 
-  // 失焦后如有挂起的新状态，立刻补刷
+  // 标记表单脏值保护：用户开始修改后防止后台轮询冲掉草稿，直到保存或手动刷新
   document.querySelectorAll('input, select, textarea').forEach((el) => {
+    el.addEventListener('input', () => {
+      isFormDirty = true;
+    });
+    el.addEventListener('change', () => {
+      isFormDirty = true;
+    });
     el.addEventListener('blur', () => {
-      if (pendingStateDuringInput) {
+      if (!isFormDirty && pendingStateDuringInput) {
         state = pendingStateDuringInput;
         pendingStateDuringInput = null;
         render();
@@ -626,17 +655,25 @@ function bindEvents() {
 }
 
 function schedulePolling() {
-  clearInterval(pollTimer);
-  if (!autoRefreshEnabled) return;
-  // 核心修复：不论当前是否有 running 任务，只要面板可见都保持后台轻量同步
-  // 运行中每 1.5s 刷新一次，空闲每 3s 监听新派发的任务；仅当 revision 变化时才重绘 DOM
-  const intervalMs = state?.stats?.running > 0 ? 1500 : 3000;
+  if (!autoRefreshEnabled) {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      currentPollIntervalMs = 0;
+    }
+    return;
+  }
+  const desiredMs = state?.stats?.running > 0 ? 1500 : 3000;
+  // 仅当轮询间隔或开关状态真正变化时才重建定时器，避免点击展开/互动重绘不断重置计时器
+  if (pollTimer && currentPollIntervalMs === desiredMs) return;
+  if (pollTimer) clearInterval(pollTimer);
+  currentPollIntervalMs = desiredMs;
   pollTimer = setInterval(() => {
     if (document.visibilityState === 'hidden') return;
     if (!isBusy && !isPollingInFlight) {
       refreshState(false, true);
     }
-  }, intervalMs);
+  }, desiredMs);
 }
 
 async function refreshState(withToast = false, silentDiff = false) {
@@ -651,10 +688,10 @@ async function refreshState(withToast = false, silentDiff = false) {
 
     const changed = !silentDiff || nextState.revision !== lastRenderedRevision;
     if (changed) {
-      if (silentDiff && isUserEditingForm()) {
-        // 用户正在表单输入时不打断，暂存待失焦后立刻刷新
+      if (silentDiff && (isUserEditingForm() || isFormDirty)) {
         pendingStateDuringInput = nextState;
       } else {
+        if (!silentDiff) isFormDirty = false;
         state = nextState;
         render();
       }
@@ -715,6 +752,7 @@ async function saveApiSecrets() {
   const model = document.getElementById('sec-model')?.value?.trim() || '';
   try {
     isBusy = true;
+    isFormDirty = false;
     const res = await app.callServerTool({
       name: 'app_save_api_secret',
       arguments: { apiKey, baseUrl, model },
@@ -776,6 +814,7 @@ async function clearHistory() {
 }
 
 async function saveConfig() {
+  const geminiSubagentTier = document.getElementById('cfg-gemini-tier')?.value || 'hydrogen';
   const maxConcurrency = Number(document.getElementById('cfg-concurrency')?.value || 3);
   const timeoutSec = Number(document.getElementById('cfg-timeout')?.value || 120);
   const maxTurns = Number(document.getElementById('cfg-maxturns')?.value || 6);
@@ -785,9 +824,11 @@ async function saveConfig() {
   const quotaEnabled = Boolean(document.getElementById('cfg-quota-enabled')?.checked);
 
   try {
+    isFormDirty = false;
     await app.callServerTool({
       name: 'router_set_policy',
       arguments: {
+        geminiSubagentTier,
         maxConcurrency,
         taskTimeoutMs: timeoutSec * 1000,
         maxTurns,

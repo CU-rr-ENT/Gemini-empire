@@ -29,9 +29,9 @@
 
 **Gemini Empire（猫猫帝国）** 提供了一套清晰、克制、可视化且可审计的多智能体分级调度工作流：
 
-1. **优先本家 Gemini，保护旗舰额度**：日常轻量检索与常规代码阅读，优先派发 Antigravity 原生轻量档位（如 **Gemini 4 Hydrogen / `flash`** 或 `flash_lite`）。
-2. **按需分流外部 DeepSeek（大肥鱼）**：在大批量并行扇出调研（≥ 4 项）、或开启省额模式（`eco_deepseek`）时，自动分流至 DeepSeek 执行只读分析。
-3. **严守权责边界（物理只读沙箱）**：外部大肥鱼子智能体默认严格锁定 **`read_only` 只读模式**，仅负责阅读、推理并呈报结构化修改建议；**最终审阅与正式代码修改永远交由主智能体或同等级高配模型（`inherit`）把关**。
+1. **优先本家 Gemini，保护旗舰额度**：日常轻量检索与常规代码阅读，优先派发 Antigravity 原生子智能体，并支持在控制面板的 **「🐾 本家小基米奶默认模型」** 下拉菜单中自由切换（**Gemini 4 Hydrogen** / **Gemini 3.5 Flash-Lite** / **Gemini Pro 高阶档** / **同主模型等阶如 Gemini 4 Neon**）。
+2. **按需分流外部 DeepSeek（大肥鱼，即 DeepSeek 外援子智能体）**：在大批量并行扇出调研（≥ 4 项）、或开启省额模式（`eco_deepseek`）时，自动分流至 DeepSeek 执行只读分析。
+3. **严守权责边界（物理只读沙箱）**：外部大肥鱼子智能体默认严格锁定 **`read_only` 只读模式**，仅负责阅读、推理并呈报结构化修改建议（“奏折”）；**最终审阅与正式代码修改永远交由主智能体或同等级高配模型把关**。
 4. **原生 MCP App 可视化控制台**：零外挂端口，直接在 Antigravity 右侧边栏 / 左侧全局栏打开，内置 6 张透明 Q 版角色动态表情差分（待机 / 速读 / 写奏折 / 督战）、实时模式切换、双阵营战绩占比条与一键中止。
 
 ---
@@ -164,12 +164,19 @@ GEMINI_EMPIRE_DEEPSEEK_MODEL="deepseek-chat"
 
 ---
 
-## 🧪 本地验证与二次开发
+## 🧪 本地验证、常见排查与二次开发
 
+### 常见报错快速排查
+- **提示「尚未配置您自己的 DeepSeek API Key」**：点击控制面板右上角 **`🔑 配置 API`**，填入您本人的 Key 并点击保存测活即可（本插件不会静默读取其他 CLI 的密钥）。
+- **提示「远程 API Base URL 必须使用 https://」**：为防止明文传输 API Key，非本机地址（`localhost`/`127.0.0.1` 除外）强制要求 `https://`。
+- **调用 `deepseek-api` 返回 HTTP 400/404 模型不存在**：请核对所填 Base URL 与模型名是否匹配（DeepSeek 官方 OpenAI 格式常用 `https://api.deepseek.com` + `deepseek-chat` / `deepseek-reasoner`）。
+- **使用本家子智能体时 Antigravity 弹出独立子会话侧边栏**：此为 Antigravity 宿主运行 `invoke_subagent` 的原生行为；若希望减少弹出，可将大批量只读调研切换至 `eco_deepseek` 模式。
+
+### 自检与二次开发
 仓库内置了无外部依赖的安全性与自检测试脚本，随时可在仓库根目录运行：
 
 ```bash
-# 1. 运行 6 项安全性、BYOK 脱敏与自愈自检测试（无需 npm install）
+# 1. 运行 7 项安全性、防目录穿越、HTTPS 传输与自愈自检测试（无需 npm install）
 node tests/security-selfcheck.mjs
 
 # 2. 二次开发或更换 assets/avatars/*.webp 换肤后重新打包单文件产物

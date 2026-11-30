@@ -1,11 +1,20 @@
+import { GEMINI_SUBAGENT_TIERS } from './store.mjs';
+
 /**
  * 猫猫帝国 · Gemini 多智能体路由决策器
  *
  * 权责铁律：
  * 1. 最终代码修改与核心审阅 -> 基米奶君主（主智能体）或其同等级高配模型（inherit）
- * 2. 简单只读调研/检索/建议 -> 优先本家小基米奶（Gemini 4 Hydrogen / flash）
+ * 2. 简单只读调研/检索/建议 -> 优先本家小基米奶（按配置 geminiSubagentTier 选型，默认 Gemini 4 Hydrogen）
  * 3. 省额模式 / 大批量扇出 / 额度受限时 -> 分流给大肥鱼（DeepSeek 只读分析，BYOK 用户自配额度）
  */
+
+function resolveGeminiTier(config, taskKind) {
+  const tierId = config?.geminiSubagentTier || 'hydrogen';
+  const tier = GEMINI_SUBAGENT_TIERS[tierId] || GEMINI_SUBAGENT_TIERS.hydrogen;
+  // 若用户选择默认 hydrogen 且是极简快速查找，仍尊重用户所选档位（不再强行降级为老模型）
+  return tier;
+}
 
 export function recommendRoute({
   config,
@@ -16,7 +25,7 @@ export function recommendRoute({
   if (taskKind === 'code_review_or_edit') {
     return {
       target: 'monarch_or_peer',
-      workerLabel: '基米奶君主 / 同级高配模型 (inherit)',
+      workerLabel: '基米奶君主 / 同级高配模型 (如 Gemini 4 Neon)',
       recommendedTool: 'main_agent_or_invoke_subagent(Model="inherit")',
       permissionMode: 'full',
       reason: '最终代码修改与审阅由君主本人或同等级模型把关，确保代码质量与上下文一致性。',
@@ -24,6 +33,7 @@ export function recommendRoute({
   }
 
   const mode = config.routingMode || 'auto';
+  const geminiTier = resolveGeminiTier(config, taskKind);
 
   if (mode === 'eco_deepseek') {
     return {
@@ -45,14 +55,13 @@ export function recommendRoute({
         reason: '本家额度吃紧/不可用，自动切换大肥鱼执行只读分析兜底。',
       };
     }
-    const model = taskKind === 'quick_lookup' ? 'flash_lite' : 'flash';
-    const modelHuman = model === 'flash' ? 'Gemini 4 Hydrogen' : 'Gemini 3.5 Flash-Lite';
     return {
       target: 'little_gemini',
-      workerLabel: `小基米奶 (${modelHuman})`,
-      recommendedTool: `invoke_subagent(TypeName="research", Model="${model}")`,
+      workerLabel: `小基米奶 (${geminiTier.label})`,
+      geminiTier: geminiTier.id,
+      recommendedTool: `invoke_subagent(TypeName="research", Model="${geminiTier.invokeModel}")`,
       permissionMode: 'read_only',
-      reason: '当前处于【优先本家 (gemini_first)】模式，优先派发本家小基米奶执行。',
+      reason: `当前处于【优先本家 (gemini_first)】模式，按您的配置优先派发 ${geminiTier.label} 执行。`,
     };
   }
 
@@ -77,13 +86,12 @@ export function recommendRoute({
     };
   }
 
-  const model = taskKind === 'quick_lookup' ? 'flash_lite' : 'flash';
-  const modelHuman = model === 'flash' ? 'Gemini 4 Hydrogen' : 'Gemini 3.5 Flash-Lite';
   return {
     target: 'little_gemini',
-    workerLabel: `小基米奶 (${modelHuman})`,
-    recommendedTool: `invoke_subagent(TypeName="research", Model="${model}")`,
+    workerLabel: `小基米奶 (${geminiTier.label})`,
+    geminiTier: geminiTier.id,
+    recommendedTool: `invoke_subagent(TypeName="research", Model="${geminiTier.invokeModel}")`,
     permissionMode: 'read_only',
-    reason: '日常轻量与常规只读调研优先由本家小基米奶（Gemini 4 Hydrogen）处理，原生工具联动最佳、质量更高。',
+    reason: `日常轻量与常规只读调研按配置优先由本家小基米奶（${geminiTier.label}）处理，原生工具联动最佳。`,
   };
 }

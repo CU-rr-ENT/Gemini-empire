@@ -7,8 +7,36 @@ const DEFAULT_DATA_DIR =
   process.env.GEMINI_EMPIRE_PLUGIN_DATA ||
   path.join(os.homedir(), '.gemini', 'config', 'plugin-data', 'gemini-empire');
 
+export const GEMINI_SUBAGENT_TIERS = {
+  hydrogen: {
+    id: 'hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    invokeModel: 'flash',
+    desc: '最新均衡轻量主力（推荐默认）',
+  },
+  flash_lite: {
+    id: 'flash_lite',
+    label: 'Gemini 3.5 Flash-Lite',
+    invokeModel: 'flash_lite',
+    desc: '极速超省轻量查找',
+  },
+  pro: {
+    id: 'pro',
+    label: 'Gemini Pro 高阶档',
+    invokeModel: 'pro',
+    desc: '复杂深度只读分析',
+  },
+  monarch_inherit: {
+    id: 'monarch_inherit',
+    label: '同主模型等阶（如 Gemini 4 Neon）',
+    invokeModel: 'inherit',
+    desc: '与当前主模型同级，质量最高',
+  },
+};
+
 export const DEFAULT_CONFIG = {
   routingMode: 'auto', // 'auto' | 'gemini_first' | 'eco_deepseek'
+  geminiSubagentTier: 'hydrogen', // 'hydrogen' | 'flash_lite' | 'pro' | 'monarch_inherit'
   defaultPermissionMode: 'read_only', // 'read_only' | 'controlled_edit'
   allowControlledEdit: false, // 安全锁：默认关闭，最终修改与审阅归主智能体/同级高配模型
   maxConcurrency: 3,
@@ -77,6 +105,9 @@ function normalizeConfig(raw, base = DEFAULT_CONFIG) {
 
   if (!['auto', 'gemini_first', 'eco_deepseek'].includes(merged.routingMode)) {
     merged.routingMode = base.routingMode || 'auto';
+  }
+  if (!Object.prototype.hasOwnProperty.call(GEMINI_SUBAGENT_TIERS, merged.geminiSubagentTier)) {
+    merged.geminiSubagentTier = base.geminiSubagentTier || 'hydrogen';
   }
   if (!['read_only', 'controlled_edit'].includes(merged.defaultPermissionMode)) {
     merged.defaultPermissionMode = 'read_only';

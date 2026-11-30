@@ -51,18 +51,50 @@ export function resolveDeepSeekApiConfig(store) {
   };
 }
 
-function buildContextWithFiles(prompt, cwd, files = []) {
+export function validateApiBaseUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`非法的 API Base URL: ${rawUrl}`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
+    throw new Error(
+      `安全策略拦截：远程 API Base URL 必须使用 https://（仅允许 localhost/127.0.0.1 使用 http://），以防止明文传输您的 API Key。当前值: ${rawUrl}`
+    );
+  }
+  return parsed.toString().replace(/\/+$/, '');
+}
+
+export function buildContextWithFiles(prompt, cwd, files = []) {
   if (!Array.isArray(files) || files.length === 0) return prompt;
   const blocks = [prompt, '', '--- 附带只读参考文件 ---'];
-  const baseDir = cwd && fs.existsSync(cwd) ? cwd : process.cwd();
+  const baseDir = path.resolve(cwd && fs.existsSync(cwd) ? cwd : process.cwd());
   let totalChars = 0;
   const MAX_TOTAL_CHARS = 80000;
+  const MAX_SINGLE_FILE_BYTES = 2 * 1024 * 1024; // 2MB 单文件保护
 
   for (const rel of files.slice(0, 10)) {
-    const abs = path.isAbsolute(rel) ? rel : path.resolve(baseDir, rel);
+    const abs = path.resolve(baseDir, String(rel || ''));
+    const relativeToBase = path.relative(baseDir, abs);
+    if (relativeToBase.startsWith('..') || path.isAbsolute(relativeToBase)) {
+      blocks.push(`\n[安全拦截：拒绝越界读取工作区外文件 ${rel}]`);
+      continue;
+    }
     try {
-      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+      if (!fs.existsSync(abs)) {
         blocks.push(`\n[文件不存在: ${rel}]`);
+        continue;
+      }
+      const stat = fs.statSync(abs);
+      if (!stat.isFile()) {
+        blocks.push(`\n[跳过非文件目标: ${rel}]`);
+        continue;
+      }
+      if (stat.size > MAX_SINGLE_FILE_BYTES) {
+        blocks.push(`\n[跳过超大文件 ${rel}（${(stat.size / 1024 / 1024).toFixed(1)} MB > 2 MB 限制）]`);
         continue;
       }
       const content = fs.readFileSync(abs, 'utf8');
@@ -70,7 +102,7 @@ function buildContextWithFiles(prompt, cwd, files = []) {
       if (remaining <= 0) break;
       const snippet = content.length > remaining ? `${content.slice(0, remaining)}\n...（已截断）` : content;
       totalChars += snippet.length;
-      blocks.push(`\n### 文件: ${rel}\n\`\`\`\n${snippet}\n\`\`\``);
+      blocks.push(`\n### 文件: ${relativeToBase || rel}\n\`\`\`\n${snippet}\n\`\`\``);
     } catch (err) {
       blocks.push(`\n[读取失败 ${rel}: ${err.message}]`);
     }
@@ -123,6 +155,7 @@ export const DeepSeekDirectApiAdapter = {
       );
     }
 
+    const safeBaseUrl = validateApiBaseUrl(cfg.baseUrl);
     const rawModel = (modelOverride && modelOverride.trim()) || cfg.defaultModel;
     const model = rawModel.replace(/\[1m\]$/i, '') || 'deepseek-chat';
     const fullPrompt = buildContextWithFiles(prompt, cwd, files);
@@ -139,7 +172,7 @@ export const DeepSeekDirectApiAdapter = {
     try {
       let resp;
       if (cfg.isAnthropicProtocol) {
-        resp = await fetch(`${cfg.baseUrl}/v1/messages`, {
+        resp = await fetch(`${safeBaseUrl}/v1/messages`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -156,9 +189,9 @@ export const DeepSeekDirectApiAdapter = {
           signal: controller.signal,
         });
       } else {
-        const endpoint = /\/v1$/i.test(cfg.baseUrl)
-          ? `${cfg.baseUrl}/chat/completions`
-          : `${cfg.baseUrl}/v1/chat/completions`;
+        const endpoint = /\/v1$/i.test(safeBaseUrl)
+          ? `${safeBaseUrl}/chat/completions`
+          : `${safeBaseUrl}/v1/chat/completions`;
         resp = await fetch(endpoint, {
           method: 'POST',
           headers: {
@@ -177,12 +210,22 @@ export const DeepSeekDirectApiAdapter = {
         });
       }
 
-      const data = await resp.json().catch(() => ({}));
+      const rawText = await resp.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       const durationMs = Date.now() - startedAt;
 
       if (!resp.ok) {
-        const msg = data?.error?.message || data?.message || `HTTP ${resp.status}`;
-        throw new Error(`DeepSeek Direct API 错误: ${msg}`);
+        const msg =
+          data?.error?.message ||
+          data?.message ||
+          rawText.trim().slice(0, 300) ||
+          `HTTP ${resp.status}`;
+        throw new Error(`DeepSeek Direct API 错误 (${resp.status}): ${msg}`);
       }
 
       if (cfg.isAnthropicProtocol) {
