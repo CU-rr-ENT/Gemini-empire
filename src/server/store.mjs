@@ -10,21 +10,21 @@ const DEFAULT_DATA_DIR =
 export const GEMINI_SUBAGENT_TIERS = {
   hydrogen: {
     id: 'hydrogen',
-    label: 'Gemini 4 Hydrogen',
+    label: 'Gemini 4 Hydrogen (High)',
     invokeModel: 'flash',
-    desc: '最新均衡轻量主力（推荐默认）',
+    desc: '最新 Hydrogen 常规高配主力（推荐默认）',
   },
   flash_lite: {
     id: 'flash_lite',
     label: 'Gemini 3.5 Flash-Lite',
     invokeModel: 'flash_lite',
-    desc: '极速超省轻量查找',
+    desc: '上一代极速超省轻量查找',
   },
   pro: {
     id: 'pro',
-    label: 'Gemini Pro 高阶档',
+    label: 'Gemini 4 Hydrogen (XHigh)',
     invokeModel: 'pro',
-    desc: '复杂深度只读分析',
+    desc: 'Hydrogen 满血超高思考深度档（复杂只读推理）',
   },
   monarch_inherit: {
     id: 'monarch_inherit',

@@ -123,7 +123,7 @@ function formatTaskResultText(res, title) {
 
 const server = new McpServer({
   name: 'gemini-empire',
-  version: '1.0.2',
+  version: '1.0.3',
 });
 
 // 1. 注册可视化控制台 UI 资源
@@ -432,10 +432,10 @@ server.registerTool(
     }
 
     const modelDisplayMap = {
-      flash: 'Gemini 4 Hydrogen',
+      flash: 'Gemini 4 Hydrogen (High)',
       flash_lite: 'Gemini 3.5 Flash-Lite',
       inherit: '同主模型等阶 (Neon)',
-      pro: 'Gemini Pro 高阶档',
+      pro: 'Gemini 4 Hydrogen (XHigh)',
     };
     const record = store.createTaskRecord({
       engine: 'gemini_native',

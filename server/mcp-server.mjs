@@ -21574,21 +21574,21 @@ var DEFAULT_DATA_DIR = process.env.GEMINI_EMPIRE_PLUGIN_DATA || path.join(os.hom
 var GEMINI_SUBAGENT_TIERS = {
   hydrogen: {
     id: "hydrogen",
-    label: "Gemini 4 Hydrogen",
+    label: "Gemini 4 Hydrogen (High)",
     invokeModel: "flash",
-    desc: "\u6700\u65B0\u5747\u8861\u8F7B\u91CF\u4E3B\u529B\uFF08\u63A8\u8350\u9ED8\u8BA4\uFF09"
+    desc: "\u6700\u65B0 Hydrogen \u5E38\u89C4\u9AD8\u914D\u4E3B\u529B\uFF08\u63A8\u8350\u9ED8\u8BA4\uFF09"
   },
   flash_lite: {
     id: "flash_lite",
     label: "Gemini 3.5 Flash-Lite",
     invokeModel: "flash_lite",
-    desc: "\u6781\u901F\u8D85\u7701\u8F7B\u91CF\u67E5\u627E"
+    desc: "\u4E0A\u4E00\u4EE3\u6781\u901F\u8D85\u7701\u8F7B\u91CF\u67E5\u627E"
   },
   pro: {
     id: "pro",
-    label: "Gemini Pro \u9AD8\u9636\u6863",
+    label: "Gemini 4 Hydrogen (XHigh)",
     invokeModel: "pro",
-    desc: "\u590D\u6742\u6DF1\u5EA6\u53EA\u8BFB\u5206\u6790"
+    desc: "Hydrogen \u6EE1\u8840\u8D85\u9AD8\u601D\u8003\u6DF1\u5EA6\u6863\uFF08\u590D\u6742\u53EA\u8BFB\u63A8\u7406\uFF09"
   },
   monarch_inherit: {
     id: "monarch_inherit",
@@ -22968,7 +22968,7 @@ function formatTaskResultText(res, title) {
 }
 var server = new McpServer({
   name: "gemini-empire",
-  version: "1.0.2"
+  version: "1.0.3"
 });
 server.registerResource(
   "gemini-empire-dashboard",
@@ -23225,10 +23225,10 @@ server.registerTool(
       }
     }
     const modelDisplayMap = {
-      flash: "Gemini 4 Hydrogen",
+      flash: "Gemini 4 Hydrogen (High)",
       flash_lite: "Gemini 3.5 Flash-Lite",
       inherit: "\u540C\u4E3B\u6A21\u578B\u7B49\u9636 (Neon)",
-      pro: "Gemini Pro \u9AD8\u9636\u6863"
+      pro: "Gemini 4 Hydrogen (XHigh)"
     };
     const record2 = store.createTaskRecord({
       engine: "gemini_native",

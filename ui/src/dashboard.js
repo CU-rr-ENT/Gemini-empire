@@ -202,9 +202,9 @@ function render() {
   const geminiTiers = Array.isArray(state.geminiTiers) && state.geminiTiers.length > 0
     ? state.geminiTiers
     : [
-        { id: 'hydrogen', label: 'Gemini 4 Hydrogen', desc: '最新均衡轻量主力（推荐默认）' },
-        { id: 'flash_lite', label: 'Gemini 3.5 Flash-Lite', desc: '极速超省轻量查找' },
-        { id: 'pro', label: 'Gemini Pro 高阶档', desc: '复杂深度只读分析' },
+        { id: 'hydrogen', label: 'Gemini 4 Hydrogen (High)', desc: '最新 Hydrogen 常规高配主力（推荐默认）' },
+        { id: 'flash_lite', label: 'Gemini 3.5 Flash-Lite', desc: '上一代极速超省轻量查找' },
+        { id: 'pro', label: 'Gemini 4 Hydrogen (XHigh)', desc: 'Hydrogen 满血超高思考深度档（复杂只读推理）' },
         { id: 'monarch_inherit', label: '同主模型等阶（如 Gemini 4 Neon）', desc: '与当前主模型同级，质量最高' },
       ];
   const currentGeminiTier =
