@@ -117,11 +117,13 @@ Antigravity 会自动发现并加载插件，下一轮对话即可使用全部�
 
 ### 1. 控制面板图形化填写（最简单 · 推荐）
 1. 点击 Antigravity 右侧边栏 **`+`** 菜单（或左侧全局栏）打开 **「猫猫帝国控制台」**，或在对话中直接发送：`打开猫猫帝国控制面板`。
-2. 展开 **「🔑 我的 DeepSeek API 凭证 (BYOK · 仅存本机)」**：
+2. 点击控制台右上角 **`🔑 配置 API`**（或直接展开 **「🔑 我的 DeepSeek API 凭证 (BYOK · 仅存本机)」**）：
    - **DeepSeek API Key**：填入您自己在 [DeepSeek 开放平台](https://platform.deepseek.com/) 申请的 `sk-...` Key；
    - **API Base URL**：默认 `https://api.deepseek.com`（同时自动兼容 `https://api.deepseek.com/anthropic`）；
    - **默认模型名**：如 `deepseek-chat`、`deepseek-reasoner` 或 `deepseek-flash`。
 3. 点击 **「🔐 保存我的 API 凭证并测活」**，显示绿色在线即可开始派发！
+
+> 💡 **隔离说明**：`deepseek-api` 引擎**不会**静默读取 `~/.claude/settings.json` 等其他 CLI 工具的密钥，确保不会在您不知情时误扣其他厂商或工具的额度；统一以您在面板自行填写的 Key（或显式设置的 `DEEPSEEK_API_KEY`）为准。
 
 ### 2. 环境变量配置（适合自动化 / 无 UI 偏好）
 在系统或终端环境中设置：

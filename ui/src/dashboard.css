@@ -357,6 +357,32 @@ html, body {
   font-size: 11px;
 }
 
+.minion-bubble {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  animation: bubble-pop 0.2s ease-out;
+}
+
+.minion-bubble.gemini {
+  background: var(--accent-gemini-soft);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: var(--text-primary);
+}
+
+.minion-bubble.fish {
+  background: var(--accent-fish-soft);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  color: var(--text-primary);
+}
+
+@keyframes bubble-pop {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .status-dot {
   width: 7px;
   height: 7px;

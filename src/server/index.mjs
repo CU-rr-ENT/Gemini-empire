@@ -121,7 +121,7 @@ function formatTaskResultText(res, title) {
 
 const server = new McpServer({
   name: 'gemini-empire',
-  version: '1.0.0',
+  version: '1.0.1',
 });
 
 // 1. 注册可视化控制台 UI 资源

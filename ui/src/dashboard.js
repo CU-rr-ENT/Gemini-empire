@@ -26,18 +26,23 @@ let activeExpressionBoost = {
   gemini: false,
   fish: false,
 };
-let customMonarchQuote = '';
+// 独立三角色互动台词气泡（各自显示在对应角色栏位，绝不串台）
+let pokeQuotes = {
+  monarch: '',
+  gemini: '',
+  fish: '',
+};
 let boostTimers = {};
 
-function triggerBoost(role, quote, durationMs = 2800) {
+function triggerBoost(role, quote, durationMs = 3000) {
   activeExpressionBoost[role] = true;
-  if (quote) customMonarchQuote = quote;
+  if (quote) pokeQuotes[role] = quote;
   render();
   clearTimeout(boostTimers[role]);
   boostTimers[role] = setTimeout(() => {
     activeExpressionBoost[role] = false;
-    if (quote && customMonarchQuote === quote) {
-      customMonarchQuote = '';
+    if (quote && pokeQuotes[role] === quote) {
+      pokeQuotes[role] = '';
     }
     render();
   }, durationMs);
@@ -130,12 +135,12 @@ function renderAvatarImg(key, alt) {
 }
 
 function getMonarchQuote(s, cfg, creds) {
-  if (customMonarchQuote) return customMonarchQuote;
+  if (pokeQuotes.monarch) return pokeQuotes.monarch;
   if (s.running > 0) {
     return `正在御前督战！当前有 ${s.running} 个子智能体正在执行侦察与分析任务喵~`;
   }
   if (cfg.deepseekEngine === 'deepseek-api' && !creds?.configured) {
-    return '欢迎来到猫猫帝国！如需启用大肥鱼分流，请展开下方「🔑 我的 API 凭证 (BYOK)」填入您自己的 DeepSeek API Key~';
+    return '欢迎来到猫猫帝国！点击右上角「🔑 配置 API」填入您自己的 DeepSeek API Key 即可解锁大肥鱼分流~';
   }
   if (cfg.routingMode === 'eco_deepseek') {
     return '已开启【省额大肥鱼模式】，只读调研优先派 DS娘大肥鱼干活，本王保留高配额度亲自改代码！';
@@ -176,11 +181,9 @@ function renderTaskMiniAvatar(workerType, status) {
 
 function formatCredentialSource(src) {
   const map = {
-    plugin_secrets: '面板本机安全保存 (secrets.json)',
-    env: '系统环境变量 (DEEPSEEK_API_KEY)',
-    env_anthropic: '系统环境变量 (ANTHROPIC_AUTH_TOKEN)',
-    claude_settings: '复用本机 ~/.claude/settings.json',
-    unconfigured: '未配置（请填写您本人的 API Key）',
+    plugin_secrets: '面板自行填写保存 (secrets.json)',
+    env: '用户环境变量 (DEEPSEEK_API_KEY)',
+    unconfigured: '未配置（请自行填写您的 API Key）',
   };
   return map[src] || src || '未配置';
 }
@@ -239,6 +242,7 @@ function render() {
         </div>
       </div>
       <div class="topbar-actions">
+        <button class="btn" id="btn-open-byok" title="打开并填写您自己的 DeepSeek API Key">🔑 配置 API</button>
         <button class="btn" id="btn-live" title="点击切换后台自动实时刷新">
           <span class="status-dot ${autoRefreshEnabled ? 'online' : ''}"></span>
           <span>${autoRefreshEnabled ? (stats.running > 0 ? '实时 1.5s' : '实时同步') : '已暂停'}</span>
@@ -290,6 +294,7 @@ function render() {
               <span class="status-dot online"></span>
               <span>原生引擎随时待命</span>
             </div>
+            ${pokeQuotes.gemini ? `<div class="minion-bubble gemini">${escapeHtml(pokeQuotes.gemini)}</div>` : ''}
           </div>
         </div>
 
@@ -308,6 +313,7 @@ function render() {
               <span class="status-dot ${health ? (health.ok ? 'online' : 'offline') : ''}"></span>
               <span>${health ? (health.ok ? `在线 · ${escapeHtml(health.version || 'OK')}` : '未就绪 / 待填 Key') : '点击“测活”检测'}</span>
             </div>
+            ${pokeQuotes.fish ? `<div class="minion-bubble fish">${escapeHtml(pokeQuotes.fish)}</div>` : ''}
           </div>
         </div>
       </div>
@@ -541,6 +547,15 @@ function isUserEditingForm() {
 }
 
 function bindEvents() {
+  document.getElementById('btn-open-byok')?.addEventListener('click', () => {
+    openDrawers.byok = true;
+    const drawer = document.getElementById('drawer-byok');
+    if (drawer) {
+      drawer.open = true;
+      drawer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => document.getElementById('sec-apikey')?.focus(), 220);
+    }
+  });
   document.getElementById('btn-live')?.addEventListener('click', () => {
     autoRefreshEnabled = !autoRefreshEnabled;
     render();

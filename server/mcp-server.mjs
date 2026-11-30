@@ -22226,7 +22226,6 @@ var ClaudeCliAdapter = {
 
 // src/server/adapters/deepseek-api.mjs
 import fs3 from "node:fs";
-import os2 from "node:os";
 import path3 from "node:path";
 var DIRECT_READONLY_SYSTEM = [
   "\u4F60\u662F\u732B\u732B\u5E1D\u56FD\u65D7\u4E0B\u7684\u3010\u5927\u80A5\u9C7C\u3011\u6781\u901F\u76F4\u8FDE\u5206\u6790\u5B50\u667A\u80FD\u4F53\uFF08DeepSeek Direct API\uFF09\u3002",
@@ -22235,17 +22234,6 @@ var DIRECT_READONLY_SYSTEM = [
 ].join("\n");
 function resolveDeepSeekApiConfig(store2) {
   const localSecrets = store2 ? store2.loadSecrets() : { apiKey: "", baseUrl: "", model: "" };
-  let settingsEnv = {};
-  try {
-    const settingsPath = path3.join(os2.homedir(), ".claude", "settings.json");
-    if (fs3.existsSync(settingsPath)) {
-      const parsed = JSON.parse(fs3.readFileSync(settingsPath, "utf8"));
-      if (parsed && typeof parsed.env === "object") {
-        settingsEnv = parsed.env;
-      }
-    }
-  } catch {
-  }
   let apiKey = "";
   let source = "unconfigured";
   if (localSecrets.apiKey) {
@@ -22254,16 +22242,10 @@ function resolveDeepSeekApiConfig(store2) {
   } else if (process.env.GEMINI_EMPIRE_DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY) {
     apiKey = (process.env.GEMINI_EMPIRE_DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY).trim();
     source = "env";
-  } else if (process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY) {
-    apiKey = (process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY).trim();
-    source = "env_anthropic";
-  } else if (settingsEnv.ANTHROPIC_AUTH_TOKEN || settingsEnv.ANTHROPIC_API_KEY) {
-    apiKey = String(settingsEnv.ANTHROPIC_AUTH_TOKEN || settingsEnv.ANTHROPIC_API_KEY).trim();
-    source = "claude_settings";
   }
-  const baseUrl = (localSecrets.baseUrl || process.env.GEMINI_EMPIRE_DEEPSEEK_BASE_URL || process.env.DEEPSEEK_BASE_URL || (source === "claude_settings" || source === "env_anthropic" ? process.env.ANTHROPIC_BASE_URL || settingsEnv.ANTHROPIC_BASE_URL : "") || "https://api.deepseek.com").replace(/\/+$/, "");
+  const baseUrl = (localSecrets.baseUrl || process.env.GEMINI_EMPIRE_DEEPSEEK_BASE_URL || process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
   const isAnthropicProtocol = /\/anthropic$/i.test(baseUrl);
-  const defaultModel = localSecrets.model || process.env.GEMINI_EMPIRE_DEEPSEEK_MODEL || (source === "claude_settings" ? settingsEnv.ANTHROPIC_MODEL : "") || (isAnthropicProtocol ? "deepseek-chat" : "deepseek-chat");
+  const defaultModel = localSecrets.model || process.env.GEMINI_EMPIRE_DEEPSEEK_MODEL || "deepseek-chat";
   return {
     baseUrl,
     apiKey,
@@ -22316,14 +22298,14 @@ var DeepSeekDirectApiAdapter = {
         ok: false,
         engine: "deepseek-api",
         source: "unconfigured",
-        message: "\u5C1A\u672A\u914D\u7F6E\u60A8\u81EA\u5DF1\u7684 DeepSeek API Key\uFF1A\u8BF7\u6253\u5F00\u63A7\u5236\u9762\u677F \u2192\u300C\u{1F511} \u6211\u7684 API \u51ED\u8BC1 (BYOK)\u300D\u586B\u5165\uFF0C\u6216\u8BBE\u7F6E\u73AF\u5883\u53D8\u91CF DEEPSEEK_API_KEY\u3002"
+        message: "\u5C1A\u672A\u914D\u7F6E\u60A8\u81EA\u5DF1\u7684 DeepSeek API Key\uFF1A\u8BF7\u70B9\u51FB\u63A7\u5236\u9762\u677F\u9876\u90E8\u300C\u{1F511} \u914D\u7F6E API\u300D\u586B\u5165\uFF0C\u6216\u8BBE\u7F6E\u73AF\u5883\u53D8\u91CF DEEPSEEK_API_KEY\u3002"
       };
     }
     return {
       ok: true,
       engine: "deepseek-api",
       source: cfg.source,
-      version: `${cfg.defaultModel.replace(/\[1m\]$/i, "")} (${cfg.isAnthropicProtocol ? "Anthropic\u517C\u5BB9" : "OpenAI\u517C\u5BB9"} \xB7 ${cfg.source})`,
+      version: `${cfg.defaultModel.replace(/\[1m\]$/i, "")} (${cfg.isAnthropicProtocol ? "Anthropic\u517C\u5BB9" : "OpenAI\u517C\u5BB9"})`,
       checkedInMs: 1
     };
   },
@@ -22343,7 +22325,7 @@ var DeepSeekDirectApiAdapter = {
     const cfg = resolveDeepSeekApiConfig(store2);
     if (!cfg.configured) {
       throw new Error(
-        "\u5C1A\u672A\u914D\u7F6E\u60A8\u81EA\u5DF1\u7684 DeepSeek API Key\u3002\u672C\u63D2\u4EF6\u4E0D\u5185\u7F6E\u516C\u5171 Key\uFF0C\u8BF7\u5148\u5728\u63A7\u5236\u9762\u677F\u300C\u{1F511} \u6211\u7684 API \u51ED\u8BC1 (BYOK)\u300D\u586B\u5199\u60A8\u672C\u4EBA\u7684 DeepSeek API Key\uFF0C\u6216\u914D\u7F6E\u73AF\u5883\u53D8\u91CF DEEPSEEK_API_KEY\u3002"
+        "\u5C1A\u672A\u914D\u7F6E\u60A8\u81EA\u5DF1\u7684 DeepSeek API Key\u3002\u672C\u63D2\u4EF6\u7EDF\u4E00\u91C7\u7528 BYOK \u81EA\u586B\u6A21\u5F0F\u4E14\u4E0D\u4F1A\u8BFB\u53D6\u5176\u4ED6\u5DE5\u5177\u914D\u7F6E\uFF0C\u8BF7\u70B9\u51FB\u63A7\u5236\u9762\u677F\u9876\u90E8\u300C\u{1F511} \u914D\u7F6E API\u300D\u586B\u5199\u60A8\u672C\u4EBA\u7684 DeepSeek API Key\u3002"
       );
     }
     const rawModel = modelOverride && modelOverride.trim() || cfg.defaultModel;
@@ -22908,7 +22890,7 @@ function formatTaskResultText(res, title) {
 }
 var server = new McpServer({
   name: "gemini-empire",
-  version: "1.0.0"
+  version: "1.0.1"
 });
 server.registerResource(
   "gemini-empire-dashboard",

@@ -1,6 +1,6 @@
 {
   "name": "gemini-empire",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cat Empire (Gemini Empire) multi-agent routing & orchestration plugin for Google Antigravity with native MCP App dashboard and BYOK DeepSeek integration.",
   "type": "module",
   "license": "MIT",

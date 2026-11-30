@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { maskSecretKey } from '../store.mjs';
 
@@ -10,26 +9,12 @@ const DIRECT_READONLY_SYSTEM = [
 ].join('\n');
 
 /**
- * 凭证解析优先级（完全 BYOK，用户自行配置自己的 DeepSeek API 凭证，绝不内置任何公共 Key）：
- * 1. 控制面板写入的用户本机 `${PLUGIN_DATA}/secrets.json`
- * 2. 系统环境变量 `GEMINI_EMPIRE_DEEPSEEK_*` / `DEEPSEEK_API_KEY` / `ANTHROPIC_AUTH_TOKEN`
- * 3. 本机 `~/.claude/settings.json`（兼容已配好 Claude Code + DeepSeek 的用户）
+ * 统一 BYOK 凭证解析（绝不静默读取 ~/.claude/settings.json，避免误扣其他工具额度或厂商冲突）：
+ * 1. 控制面板写入的用户本机 `${PLUGIN_DATA}/secrets.json`（推荐）
+ * 2. 用户显式设置的环境变量 `GEMINI_EMPIRE_DEEPSEEK_API_KEY` / `DEEPSEEK_API_KEY`
  */
 export function resolveDeepSeekApiConfig(store) {
   const localSecrets = store ? store.loadSecrets() : { apiKey: '', baseUrl: '', model: '' };
-
-  let settingsEnv = {};
-  try {
-    const settingsPath = path.join(os.homedir(), '.claude', 'settings.json');
-    if (fs.existsSync(settingsPath)) {
-      const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-      if (parsed && typeof parsed.env === 'object') {
-        settingsEnv = parsed.env;
-      }
-    }
-  } catch {
-    // ignore
-  }
 
   let apiKey = '';
   let source = 'unconfigured';
@@ -39,21 +24,12 @@ export function resolveDeepSeekApiConfig(store) {
   } else if (process.env.GEMINI_EMPIRE_DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY) {
     apiKey = (process.env.GEMINI_EMPIRE_DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY).trim();
     source = 'env';
-  } else if (process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY) {
-    apiKey = (process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY).trim();
-    source = 'env_anthropic';
-  } else if (settingsEnv.ANTHROPIC_AUTH_TOKEN || settingsEnv.ANTHROPIC_API_KEY) {
-    apiKey = String(settingsEnv.ANTHROPIC_AUTH_TOKEN || settingsEnv.ANTHROPIC_API_KEY).trim();
-    source = 'claude_settings';
   }
 
   const baseUrl = (
     localSecrets.baseUrl ||
     process.env.GEMINI_EMPIRE_DEEPSEEK_BASE_URL ||
     process.env.DEEPSEEK_BASE_URL ||
-    (source === 'claude_settings' || source === 'env_anthropic'
-      ? process.env.ANTHROPIC_BASE_URL || settingsEnv.ANTHROPIC_BASE_URL
-      : '') ||
     'https://api.deepseek.com'
   ).replace(/\/+$/, '');
 
@@ -62,8 +38,7 @@ export function resolveDeepSeekApiConfig(store) {
   const defaultModel =
     localSecrets.model ||
     process.env.GEMINI_EMPIRE_DEEPSEEK_MODEL ||
-    (source === 'claude_settings' ? settingsEnv.ANTHROPIC_MODEL : '') ||
-    (isAnthropicProtocol ? 'deepseek-chat' : 'deepseek-chat');
+    'deepseek-chat';
 
   return {
     baseUrl,
@@ -115,14 +90,14 @@ export const DeepSeekDirectApiAdapter = {
         ok: false,
         engine: 'deepseek-api',
         source: 'unconfigured',
-        message: '尚未配置您自己的 DeepSeek API Key：请打开控制面板 →「🔑 我的 API 凭证 (BYOK)」填入，或设置环境变量 DEEPSEEK_API_KEY。',
+        message: '尚未配置您自己的 DeepSeek API Key：请点击控制面板顶部「🔑 配置 API」填入，或设置环境变量 DEEPSEEK_API_KEY。',
       };
     }
     return {
       ok: true,
       engine: 'deepseek-api',
       source: cfg.source,
-      version: `${cfg.defaultModel.replace(/\[1m\]$/i, '')} (${cfg.isAnthropicProtocol ? 'Anthropic兼容' : 'OpenAI兼容'} · ${cfg.source})`,
+      version: `${cfg.defaultModel.replace(/\[1m\]$/i, '')} (${cfg.isAnthropicProtocol ? 'Anthropic兼容' : 'OpenAI兼容'})`,
       checkedInMs: 1,
     };
   },
@@ -144,7 +119,7 @@ export const DeepSeekDirectApiAdapter = {
     const cfg = resolveDeepSeekApiConfig(store);
     if (!cfg.configured) {
       throw new Error(
-        '尚未配置您自己的 DeepSeek API Key。本插件不内置公共 Key，请先在控制面板「🔑 我的 API 凭证 (BYOK)」填写您本人的 DeepSeek API Key，或配置环境变量 DEEPSEEK_API_KEY。'
+        '尚未配置您自己的 DeepSeek API Key。本插件统一采用 BYOK 自填模式且不会读取其他工具配置，请点击控制面板顶部「🔑 配置 API」填写您本人的 DeepSeek API Key。'
       );
     }
 
@@ -231,7 +206,6 @@ export const DeepSeekDirectApiAdapter = {
         };
       }
 
-      // OpenAI 兼容格式解析（https://api.deepseek.com/v1/chat/completions）
       const choice = Array.isArray(data.choices) ? data.choices[0] : null;
       const text = String(choice?.message?.content || '').trim();
       const u = data.usage || {};
