@@ -1,0 +1,21 @@
+{
+  "name": "gemini-empire",
+  "displayName": "猫猫帝国 · Gemini 多智能体协作",
+  "version": "1.0.0",
+  "description": "Antigravity 多智能体分级协作与调度插件：主智能体（基米奶君主）统筹全局与最终改写，日常优先派发本家 Gemini 轻量模型（小基米奶），按需分流外部 DeepSeek（大肥鱼，支持用户自配 API / Claude CLI / dsh）执行只读调研与修改建议，并内置原生可视化控制面板。",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "CU-rr-ENT",
+    "url": "https://github.com/CU-rr-ENT"
+  },
+  "homepage": "https://github.com/CU-rr-ENT/Gemini-empire",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CU-rr-ENT/Gemini-empire"
+  },
+  "suggestedPrompts": [
+    "打开猫猫帝国控制面板，查看当前路由模式、配置我的 DeepSeek API 与任务分发统计",
+    "用并行扇出模式把这几个文件的只读代码分析任务派发给子智能体，汇总修改建议后由你审阅修改",
+    "切换到省额优先大肥鱼模式（eco_deepseek），让大肥鱼帮我先读一下这个目录并给出重构建议"
+  ]
+}

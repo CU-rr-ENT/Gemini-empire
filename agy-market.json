@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "pluginRoot": ".",
+  "categories": ["agents-reasoning", "mcp-integrations"],
+  "tags": [
+    "multi-agent",
+    "subagent",
+    "gemini",
+    "deepseek",
+    "router",
+    "mcp-app",
+    "byok"
+  ],
+  "platforms": ["win32", "darwin", "linux"]
+}

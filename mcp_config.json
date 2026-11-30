@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "gemini-empire": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server/mcp-server.mjs"],
+      "env": {
+        "GEMINI_EMPIRE_PLUGIN_ROOT": "${PLUGIN_ROOT}",
+        "GEMINI_EMPIRE_PLUGIN_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}
