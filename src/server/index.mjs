@@ -399,30 +399,41 @@ server.registerTool(
   {
     title: '登记本家 Gemini 子智能体战绩',
     description:
-      '当主智能体通过 Antigravity 原生 invoke_subagent 派发任务给本家小基米奶（flash / flash_lite）或同级高配复核智能体（inherit / pro）时，调用此工具同步记入猫猫帝国账本。',
+      '当主智能体通过 Antigravity 原生 invoke_subagent 派发任务给本家小基米奶（flash / flash_lite）或同级高配复核智能体（inherit / pro）时，调用此工具同步记入猫猫帝国账本。更新为 completed/failed 时务必在 summary 中填写简明核心结论或改测结果，便于在控制面板查看。',
     inputSchema: {
       title: z.string().min(1).max(120).describe('子任务简短标题'),
       model: z
         .enum(['flash_lite', 'flash', 'inherit', 'pro'])
         .describe('本家原生子智能体所用模型档位'),
       status: z.enum(['running', 'completed', 'failed']).optional().describe('任务状态，默认 completed'),
-      summary: z.string().max(1200).optional().describe('执行结果或建议摘要'),
+      prompt: z.string().max(1000).optional().describe('可选：下达给子智能体的简明任务指令要点'),
+      summary: z
+        .string()
+        .max(1600)
+        .optional()
+        .describe('完成/失败时请填写 2~5 句简明清晰的核心结论、关键数据或改动/测试结果（切勿只写“已回复给主模型”或“已完成”）'),
       durationMs: z.number().int().min(0).optional().describe('大致耗时（毫秒），可选'),
       permissionMode: z.enum(['read_only', 'controlled_edit', 'full']).optional(),
       taskId: z.string().optional().describe('若需更新此前登记为 running 的任务，传入其 taskId'),
     },
   },
-  async ({ title, model, status = 'completed', summary = '', durationMs, permissionMode = 'read_only', taskId }) => {
+  async ({ title, model, status = 'completed', prompt = '', summary = '', durationMs, permissionMode = 'read_only', taskId }) => {
     const workerType = model === 'inherit' || model === 'pro' ? 'monarch_peer' : 'little_gemini';
+    const cleanPrompt = String(prompt || '').trim();
+    const cleanSummary = String(summary || '').trim();
 
     if (taskId) {
-      const updated = store.updateTaskRecord(taskId, {
+      const patch = {
         status,
         completedAt: status !== 'running' ? new Date().toISOString() : null,
-        summary,
-        resultPreview: summary,
         durationMs: durationMs ?? undefined,
-      });
+      };
+      if (cleanPrompt) patch.prompt = cleanPrompt;
+      if (cleanSummary) {
+        patch.summary = cleanSummary;
+        patch.resultPreview = cleanSummary;
+      }
+      const updated = store.updateTaskRecord(taskId, patch);
       if (updated) {
         return {
           content: [{ type: 'text', text: `🐱 已更新本家子智能体任务记录 (${updated.id} -> ${status})` }],
@@ -442,11 +453,12 @@ server.registerTool(
       workerType,
       model: modelDisplayMap[model] || `gemini-${model}`,
       title,
+      prompt: cleanPrompt,
       permissionMode,
       status,
       durationMs: durationMs ?? null,
-      summary,
-      resultPreview: summary,
+      summary: cleanSummary,
+      resultPreview: cleanSummary,
     });
 
     if (status !== 'running') {

@@ -476,7 +476,13 @@ function render() {
                         ? `<div class="task-detail">
                             ${tokenBadge ? `<div class="task-meta">${tokenBadge}</div>` : ''}
                             ${t.prompt ? `<div><div class="detail-label">下达指令</div><pre class="detail-pre">${escapeHtml(t.prompt)}</pre></div>` : ''}
-                            ${t.resultPreview ? `<div><div class="detail-label">回报内容 / 修改建议</div><pre class="detail-pre">${escapeHtml(t.resultPreview)}</pre></div>` : ''}
+                            ${
+                              t.resultPreview || t.summary
+                                ? `<div><div class="detail-label">简明结果 / 修改建议</div><pre class="detail-pre">${escapeHtml(t.resultPreview || t.summary)}</pre></div>`
+                                : t.status === 'completed'
+                                  ? `<div><div class="detail-label">简明结果 / 修改建议</div><pre class="detail-pre">（该任务已完成，未附带文本摘要）</pre></div>`
+                                  : ''
+                            }
                             ${t.diffSummary ? `<div><div class="detail-label">受控编辑变更摘要</div><pre class="detail-pre">${escapeHtml(t.diffSummary)}</pre></div>` : ''}
                             ${t.error ? `<div><div class="detail-label" style="color:var(--accent-danger);">错误信息</div><pre class="detail-pre">${escapeHtml(t.error)}</pre></div>` : ''}
                           </div>`
@@ -676,11 +682,23 @@ function schedulePolling() {
   }, desiredMs);
 }
 
+function syncBusyButtons() {
+  const btnHealth = document.getElementById('btn-health');
+  const btnRefresh = document.getElementById('btn-refresh');
+  if (btnHealth) btnHealth.disabled = isBusy;
+  if (btnRefresh) btnRefresh.disabled = isBusy;
+}
+
+function setBusy(flag) {
+  isBusy = Boolean(flag);
+  syncBusyButtons();
+}
+
 async function refreshState(withToast = false, silentDiff = false) {
   if (silentDiff && isPollingInFlight) return;
   try {
     if (silentDiff) isPollingInFlight = true;
-    else isBusy = true;
+    else setBusy(true);
 
     const res = await app.callServerTool({ name: 'app_get_dashboard_state', arguments: { limit: 60 } });
     const nextState = res?.structuredContent;
@@ -691,7 +709,10 @@ async function refreshState(withToast = false, silentDiff = false) {
       if (silentDiff && (isUserEditingForm() || isFormDirty)) {
         pendingStateDuringInput = nextState;
       } else {
-        if (!silentDiff) isFormDirty = false;
+        if (!silentDiff) {
+          isFormDirty = false;
+          isBusy = false;
+        }
         state = nextState;
         render();
       }
@@ -701,14 +722,14 @@ async function refreshState(withToast = false, silentDiff = false) {
     if (!silentDiff) showToast(`刷新失败: ${err?.message || err}`);
   } finally {
     if (silentDiff) isPollingInFlight = false;
-    else isBusy = false;
+    else setBusy(false);
   }
 }
 
 async function switchMode(mode) {
   if (!mode || state?.config?.routingMode === mode) return;
   try {
-    isBusy = true;
+    setBusy(true);
     await app.callServerTool({ name: 'router_set_policy', arguments: { routingMode: mode } });
     await refreshState(false);
     const labelMap = {
@@ -721,16 +742,17 @@ async function switchMode(mode) {
   } catch (err) {
     showToast(`切换失败: ${err?.message || err}`);
   } finally {
-    isBusy = false;
+    setBusy(false);
   }
 }
 
 async function checkHealth() {
   try {
-    isBusy = true;
+    setBusy(true);
     triggerBoost('fish', '正在向 DS娘大肥鱼发送心跳探测信号...', 2500);
     showToast('正在检测大肥鱼通道...');
     const res = await app.callServerTool({ name: 'app_check_health', arguments: {} });
+    isBusy = false;
     if (res?.structuredContent?.state) {
       state = res.structuredContent.state;
       render();
@@ -742,7 +764,7 @@ async function checkHealth() {
   } catch (err) {
     showToast(`测活失败: ${err?.message || err}`);
   } finally {
-    isBusy = false;
+    setBusy(false);
   }
 }
 
@@ -751,12 +773,13 @@ async function saveApiSecrets() {
   const baseUrl = document.getElementById('sec-baseurl')?.value?.trim() || '';
   const model = document.getElementById('sec-model')?.value?.trim() || '';
   try {
-    isBusy = true;
+    setBusy(true);
     isFormDirty = false;
     const res = await app.callServerTool({
       name: 'app_save_api_secret',
       arguments: { apiKey, baseUrl, model },
     });
+    isBusy = false;
     if (res?.structuredContent?.state) {
       state = res.structuredContent.state;
       render();
@@ -766,14 +789,15 @@ async function saveApiSecrets() {
   } catch (err) {
     showToast(`保存凭证失败: ${err?.message || err}`);
   } finally {
-    isBusy = false;
+    setBusy(false);
   }
 }
 
 async function clearApiSecrets() {
   try {
-    isBusy = true;
+    setBusy(true);
     const res = await app.callServerTool({ name: 'app_clear_api_secret', arguments: {} });
+    isBusy = false;
     if (res?.structuredContent?.state) {
       state = res.structuredContent.state;
       render();
@@ -782,7 +806,7 @@ async function clearApiSecrets() {
   } catch (err) {
     showToast(`清除失败: ${err?.message || err}`);
   } finally {
-    isBusy = false;
+    setBusy(false);
   }
 }
 
