@@ -23196,27 +23196,34 @@ server.registerTool(
   "record_gemini_subagent",
   {
     title: "\u767B\u8BB0\u672C\u5BB6 Gemini \u5B50\u667A\u80FD\u4F53\u6218\u7EE9",
-    description: "\u5F53\u4E3B\u667A\u80FD\u4F53\u901A\u8FC7 Antigravity \u539F\u751F invoke_subagent \u6D3E\u53D1\u4EFB\u52A1\u7ED9\u672C\u5BB6\u5C0F\u57FA\u7C73\u5976\uFF08flash / flash_lite\uFF09\u6216\u540C\u7EA7\u9AD8\u914D\u590D\u6838\u667A\u80FD\u4F53\uFF08inherit / pro\uFF09\u65F6\uFF0C\u8C03\u7528\u6B64\u5DE5\u5177\u540C\u6B65\u8BB0\u5165\u732B\u732B\u5E1D\u56FD\u8D26\u672C\u3002",
+    description: "\u5F53\u4E3B\u667A\u80FD\u4F53\u901A\u8FC7 Antigravity \u539F\u751F invoke_subagent \u6D3E\u53D1\u4EFB\u52A1\u7ED9\u672C\u5BB6\u5C0F\u57FA\u7C73\u5976\uFF08flash / flash_lite\uFF09\u6216\u540C\u7EA7\u9AD8\u914D\u590D\u6838\u667A\u80FD\u4F53\uFF08inherit / pro\uFF09\u65F6\uFF0C\u8C03\u7528\u6B64\u5DE5\u5177\u540C\u6B65\u8BB0\u5165\u732B\u732B\u5E1D\u56FD\u8D26\u672C\u3002\u66F4\u65B0\u4E3A completed/failed \u65F6\u52A1\u5FC5\u5728 summary \u4E2D\u586B\u5199\u7B80\u660E\u6838\u5FC3\u7ED3\u8BBA\u6216\u6539\u6D4B\u7ED3\u679C\uFF0C\u4FBF\u4E8E\u5728\u63A7\u5236\u9762\u677F\u67E5\u770B\u3002",
     inputSchema: {
       title: external_exports.string().min(1).max(120).describe("\u5B50\u4EFB\u52A1\u7B80\u77ED\u6807\u9898"),
       model: external_exports.enum(["flash_lite", "flash", "inherit", "pro"]).describe("\u672C\u5BB6\u539F\u751F\u5B50\u667A\u80FD\u4F53\u6240\u7528\u6A21\u578B\u6863\u4F4D"),
       status: external_exports.enum(["running", "completed", "failed"]).optional().describe("\u4EFB\u52A1\u72B6\u6001\uFF0C\u9ED8\u8BA4 completed"),
-      summary: external_exports.string().max(1200).optional().describe("\u6267\u884C\u7ED3\u679C\u6216\u5EFA\u8BAE\u6458\u8981"),
+      prompt: external_exports.string().max(1e3).optional().describe("\u53EF\u9009\uFF1A\u4E0B\u8FBE\u7ED9\u5B50\u667A\u80FD\u4F53\u7684\u7B80\u660E\u4EFB\u52A1\u6307\u4EE4\u8981\u70B9"),
+      summary: external_exports.string().max(1600).optional().describe("\u5B8C\u6210/\u5931\u8D25\u65F6\u8BF7\u586B\u5199 2~5 \u53E5\u7B80\u660E\u6E05\u6670\u7684\u6838\u5FC3\u7ED3\u8BBA\u3001\u5173\u952E\u6570\u636E\u6216\u6539\u52A8/\u6D4B\u8BD5\u7ED3\u679C\uFF08\u5207\u52FF\u53EA\u5199\u201C\u5DF2\u56DE\u590D\u7ED9\u4E3B\u6A21\u578B\u201D\u6216\u201C\u5DF2\u5B8C\u6210\u201D\uFF09"),
       durationMs: external_exports.number().int().min(0).optional().describe("\u5927\u81F4\u8017\u65F6\uFF08\u6BEB\u79D2\uFF09\uFF0C\u53EF\u9009"),
       permissionMode: external_exports.enum(["read_only", "controlled_edit", "full"]).optional(),
       taskId: external_exports.string().optional().describe("\u82E5\u9700\u66F4\u65B0\u6B64\u524D\u767B\u8BB0\u4E3A running \u7684\u4EFB\u52A1\uFF0C\u4F20\u5165\u5176 taskId")
     }
   },
-  async ({ title, model, status = "completed", summary = "", durationMs, permissionMode = "read_only", taskId }) => {
+  async ({ title, model, status = "completed", prompt = "", summary = "", durationMs, permissionMode = "read_only", taskId }) => {
     const workerType = model === "inherit" || model === "pro" ? "monarch_peer" : "little_gemini";
+    const cleanPrompt = String(prompt || "").trim();
+    const cleanSummary = String(summary || "").trim();
     if (taskId) {
-      const updated = store.updateTaskRecord(taskId, {
+      const patch = {
         status,
         completedAt: status !== "running" ? (/* @__PURE__ */ new Date()).toISOString() : null,
-        summary,
-        resultPreview: summary,
         durationMs: durationMs ?? void 0
-      });
+      };
+      if (cleanPrompt) patch.prompt = cleanPrompt;
+      if (cleanSummary) {
+        patch.summary = cleanSummary;
+        patch.resultPreview = cleanSummary;
+      }
+      const updated = store.updateTaskRecord(taskId, patch);
       if (updated) {
         return {
           content: [{ type: "text", text: `\u{1F431} \u5DF2\u66F4\u65B0\u672C\u5BB6\u5B50\u667A\u80FD\u4F53\u4EFB\u52A1\u8BB0\u5F55 (${updated.id} -> ${status})` }],
@@ -23235,11 +23242,12 @@ server.registerTool(
       workerType,
       model: modelDisplayMap[model] || `gemini-${model}`,
       title,
+      prompt: cleanPrompt,
       permissionMode,
       status,
       durationMs: durationMs ?? null,
-      summary,
-      resultPreview: summary
+      summary: cleanSummary,
+      resultPreview: cleanSummary
     });
     if (status !== "running") {
       store.updateTaskRecord(record2.id, { completedAt: (/* @__PURE__ */ new Date()).toISOString() });
